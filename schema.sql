@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS users (
 
 CREATE TABLE IF NOT EXISTS vehicles (
     id TEXT PRIMARY KEY,
+    session TEXT NOT NULL DEFAULT '2026-27',
     code TEXT NOT NULL,
     reg_no TEXT NOT NULL,
     route TEXT NOT NULL,
@@ -30,7 +31,8 @@ CREATE TABLE IF NOT EXISTS vehicles (
 
 CREATE TABLE IF NOT EXISTS students (
     id TEXT PRIMARY KEY,
-    admission_no TEXT UNIQUE NOT NULL,
+    session TEXT NOT NULL DEFAULT '2026-27',
+    admission_no TEXT NOT NULL,
     name TEXT NOT NULL,
     father_name TEXT DEFAULT '',
     phone TEXT DEFAULT '',
@@ -46,6 +48,7 @@ CREATE TABLE IF NOT EXISTS students (
 
 CREATE TABLE IF NOT EXISTS payments (
     id TEXT PRIMARY KEY,
+    session TEXT NOT NULL DEFAULT '2026-27',
     receipt_no TEXT UNIQUE NOT NULL,
     student_id TEXT,
     month TEXT NOT NULL,
@@ -60,8 +63,11 @@ CREATE TABLE IF NOT EXISTS payments (
     FOREIGN KEY (collected_by_id) REFERENCES users(id) ON DELETE SET NULL
 );
 
+CREATE INDEX IF NOT EXISTS idx_vehicles_session ON vehicles(session);
+CREATE INDEX IF NOT EXISTS idx_students_session ON students(session);
 CREATE INDEX IF NOT EXISTS idx_students_bus ON students(bus_id);
 CREATE INDEX IF NOT EXISTS idx_students_station ON students(station);
+CREATE INDEX IF NOT EXISTS idx_payments_session ON payments(session);
 CREATE INDEX IF NOT EXISTS idx_payments_date ON payments(date);
 CREATE INDEX IF NOT EXISTS idx_payments_month ON payments(month);
 CREATE INDEX IF NOT EXISTS idx_payments_student ON payments(student_id);

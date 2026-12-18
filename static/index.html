@@ -185,13 +185,17 @@
         </button>
       </nav>
 
-      <!-- Sidebar Compact Info Footer -->
-      <div class="p-4 border-t border-slate-800 bg-navy-950/50 text-[11px] text-slate-400 space-y-1">
+      <!-- Sidebar Branding Footer -->
+      <div class="p-3.5 border-t border-slate-800 bg-navy-950/60 text-[11px] text-slate-400 space-y-2">
         <div class="flex items-center justify-between">
           <span data-i18n="activeSessionLabel">सक्रिय सत्र:</span>
           <span id="sidebarActiveSession" class="text-bus-400 font-semibold">2026-27</span>
         </div>
-        <div class="text-slate-500">स्कूल वाहन शुल्क मैनेजर v2.0</div>
+        <div id="sidebarBrandingCard" class="pt-2 border-t border-slate-800/80 space-y-0.5">
+          <div id="sidebarBrandTagline" class="text-[10px] uppercase tracking-wider text-slate-500">Powered by</div>
+          <div id="sidebarBrandName" class="text-xs font-bold text-slate-200 truncate">School Transport Systems</div>
+          <div id="sidebarBrandMeta" class="text-[10px] text-slate-400 truncate"></div>
+        </div>
       </div>
     </aside>
 
@@ -349,7 +353,7 @@
                 <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
                 <input id="studentSearch" type="text" placeholder="छात्र का नाम, पिता का नाम, मोबाइल या स्टेशन लाइव खोजें..." class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-bus-500" />
               </div>
-              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 <select id="studentMonthFilter" class="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-bus-500"></select>
                 <select id="studentBusFilter" class="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-bus-500"></select>
                 <select id="studentStationFilter" class="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-bus-500"></select>
@@ -358,6 +362,11 @@
                   <option value="paid">जमा (Paid)</option>
                   <option value="partial">आंशिक (Partial)</option>
                   <option value="pending">बकाया (Pending)</option>
+                </select>
+                <select id="studentActiveFilter" class="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-bus-500">
+                  <option value="all">सभी छात्र</option>
+                  <option value="active">सक्रिय (Active)</option>
+                  <option value="inactive">निष्क्रिय (Inactive)</option>
                 </select>
               </div>
             </div>
@@ -727,6 +736,49 @@
               </div>
               <div id="storageStats" class="grid grid-cols-3 gap-2 pt-3 border-t border-slate-100"></div>
             </div>
+          </div>
+
+          <!-- Developer Branding Management (Super Admin Only) -->
+          <div id="devBrandingCard" class="perm-dev hidden bg-gradient-to-br from-navy-900 to-navy-800 rounded-2xl border border-slate-700 p-5 shadow-md text-white space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="font-bold text-base flex items-center gap-2 text-bus-400">
+                  <i data-lucide="code-2" class="w-5 h-5"></i>
+                  <span>Developer Branding Management (Super Admin)</span>
+                </h3>
+                <p class="text-xs text-slate-300 mt-0.5">Sidebar footer branding — editable only by Developer Super Admin account.</p>
+              </div>
+              <span class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-bus-500/20 text-bus-400 border border-bus-400/30">Super Admin Only</span>
+            </div>
+            <form id="devBrandingForm" class="space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Tagline / Prefix</label>
+                  <input id="devBrandTaglineInput" type="text" placeholder="Powered by" class="w-full px-3 py-2 rounded-xl bg-slate-900/70 border border-slate-600 text-white text-sm focus:outline-none focus:ring-2 focus:ring-bus-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Developer / Company Name *</label>
+                  <input id="devBrandNameInput" type="text" required placeholder="School Transport Systems" class="w-full px-3 py-2 rounded-xl bg-slate-900/70 border border-slate-600 text-white text-sm focus:outline-none focus:ring-2 focus:ring-bus-500" />
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Support Phone / WhatsApp</label>
+                  <input id="devBrandPhoneInput" type="text" placeholder="+91 98XXXXXXXX" class="w-full px-3 py-2 rounded-xl bg-slate-900/70 border border-slate-600 text-white text-sm focus:outline-none focus:ring-2 focus:ring-bus-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Website URL</label>
+                  <input id="devBrandUrlInput" type="url" placeholder="https://example.com" class="w-full px-3 py-2 rounded-xl bg-slate-900/70 border border-slate-600 text-white text-sm focus:outline-none focus:ring-2 focus:ring-bus-500" />
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <label class="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                  <input id="devBrandShowInput" type="checkbox" class="accent-bus-500" />
+                  <span>Show Branding in Sidebar Footer</span>
+                </label>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-bus-500 hover:bg-bus-600 text-navy-900 text-xs sm:text-sm font-bold transition">Save Branding</button>
+              </div>
+            </form>
           </div>
 
           <!-- Multi-Device Database Sync -->
@@ -1101,6 +1153,14 @@
           stF.innerHTML = `<option value="all">${t('allStatus')}</option><option value="paid">${t('statusPaid')}</option><option value="partial">${t('statusPartial')}</option><option value="pending">${t('statusPending')}</option>`;
           stF.value = cur;
         }
+        const actF = document.getElementById('studentActiveFilter');
+        if (actF) {
+          const cur = actF.value || 'all';
+          actF.innerHTML = currentLang === 'en'
+            ? `<option value="all">All Students</option><option value="active">Active Only</option><option value="inactive">Inactive Only</option>`
+            : `<option value="all">सभी छात्र</option><option value="active">सक्रिय (Active)</option><option value="inactive">निष्क्रिय (Inactive)</option>`;
+          actF.value = cur;
+        }
         const pmF = document.getElementById('paymentModeFilter');
         if (pmF) {
           const cur = pmF.value || 'all';
@@ -1132,6 +1192,7 @@
       ];
 
       const ROLE_META = {
+        developer: { label: 'सुपर एडमिन (Developer)', short: 'Developer', badge: 'bg-purple-100 text-purple-800 border-purple-200' },
         admin: { label: 'एडमिन (सभी अधिकार)', short: 'एडमिन', badge: 'bg-amber-100 text-amber-800 border-amber-200' },
         operator: { label: 'ऑपरेटर (शुल्क व डेटा)', short: 'ऑपरेटर', badge: 'bg-blue-100 text-blue-800 border-blue-200' },
         viewer: { label: 'इंचार्ज (केवल देखें/रिपोर्ट)', short: 'इंचार्ज', badge: 'bg-slate-100 text-slate-700 border-slate-200' }
@@ -1152,9 +1213,15 @@
             schoolPhone: '9839012345',
             schoolLogo: '',
             session: '2026-27',
-            sessions: ['2025-26', '2026-27', '2027-28']
+            sessions: ['2025-26', '2026-27', '2027-28'],
+            devBrandTagline: 'Powered by',
+            devBrandName: 'School Transport Systems',
+            devBrandPhone: '',
+            devBrandUrl: '',
+            devBrandShow: true
           },
           users: [
+            { id: 'u0', name: 'Developer Super Admin', username: 'developer', pin: '9999', role: 'developer', active: true },
             { id: 'u1', name: 'अमित शर्मा', username: 'admin', pin: '1234', role: 'admin', active: true },
             { id: 'u2', name: 'प्रिया वर्मा', username: 'operator', pin: '1234', role: 'operator', active: true },
             { id: 'u3', name: 'राजेश सिंह', username: 'incharge', pin: '1234', role: 'viewer', active: true }
@@ -1166,11 +1233,11 @@
             { id: 'v4', code: 'वैन 04', regNo: 'UP-32-CT-4410', route: 'जानकीपुरम - अलीगंज', driver: 'संजय मिश्रा', phone: '9415044556', helper: 'पवन कुमार', capacity: 18, stations: ['जानकीपुरम', 'सीतापुर रोड', 'अलीगंज'] }
           ],
           students: [
-            { id: 's1', admissionNo: 'ADM-101', name: 'आरव गुप्ता', fatherName: 'विनोद गुप्ता', phone: '9839100101', className: '8-A', busId: 'v1', station: 'गोमती नगर', monthlyFee: 1200, routeType: 'आना-जाना', active: true },
-            { id: 's2', admissionNo: 'ADM-102', name: 'अनन्या मिश्रा', fatherName: 'राकेश मिश्रा', phone: '9839100102', className: '6-B', busId: 'v1', station: 'पत्रकारपुरम', monthlyFee: 1100, routeType: 'आना-जाना', active: true },
-            { id: 's3', admissionNo: 'ADM-103', name: 'कबीर सिंह', fatherName: 'धर्मेंद्र सिंह', phone: '9839100103', className: '9-A', busId: 'v1', station: 'पॉलिटेक्निक', monthlyFee: 1000, routeType: 'आना-जाना', active: true },
-            { id: 's4', admissionNo: 'ADM-104', name: 'काव्या पांडेय', fatherName: 'संजीव पांडेय', phone: '9839100104', className: '5-A', busId: 'v1', station: 'हजरतगंज', monthlyFee: 900, routeType: 'आना-जाना', active: true },
-            { id: 's5', admissionNo: 'ADM-105', name: 'विहान वर्मा', fatherName: 'अशोक वर्मा', phone: '9839100105', className: '7-A', busId: 'v2', station: 'इंदिरा नगर', monthlyFee: 1200, routeType: 'आना-जाना', active: true },
+            { id: 's1', admissionNo: 'ADM-101', name: 'आरव गुप्ता', fatherName: 'विनोद गुप्ता', phone: '9839100101', className: '8-A', busId: 'v1', station: 'गोमती नगर', monthlyFee: 1200, routeType: 'आना-जाना', joiningDate: '2026-04-01', active: true },
+            { id: 's2', admissionNo: 'ADM-102', name: 'अनन्या मिश्रा', fatherName: 'राकेश मिश्रा', phone: '9839100102', className: '6-B', busId: 'v1', station: 'पत्रकारपुरम', monthlyFee: 1100, routeType: 'आना-जाना', joiningDate: '2026-04-03', active: true },
+            { id: 's3', admissionNo: 'ADM-103', name: 'कबीर सिंह', fatherName: 'धर्मेंद्र सिंह', phone: '9839100103', className: '9-A', busId: 'v1', station: 'पॉलिटेक्निक', monthlyFee: 1000, routeType: 'आना-जाना', joiningDate: '2026-04-05', active: true },
+            { id: 's4', admissionNo: 'ADM-104', name: 'काव्या पांडेय', fatherName: 'संजीव पांडेय', phone: '9839100104', className: '5-A', busId: 'v1', station: 'हजरतगंज', monthlyFee: 900, routeType: 'आना-जाना', joiningDate: '2026-04-10', active: true },
+            { id: 's5', admissionNo: 'ADM-105', name: 'विहान वर्मा', fatherName: 'अशोक वर्मा', phone: '9839100105', className: '7-A', busId: 'v2', station: 'इंदिरा नगर', monthlyFee: 1200, routeType: 'आना-जाना', joiningDate: '2026-04-12', active: true },
             { id: 's6', admissionNo: 'ADM-106', name: 'सानवी शुक्ला', fatherName: 'प्रदीप शुक्ला', phone: '9839100106', className: '4-B', busId: 'v2', station: 'मुंशी पुलिया', monthlyFee: 1100, routeType: 'आना-जाना', active: true },
             { id: 's7', admissionNo: 'ADM-107', name: 'आदित्य तिवारी', fatherName: 'मनोज तिवारी', phone: '9839100107', className: '10-A', busId: 'v2', station: 'विकास नगर', monthlyFee: 1000, routeType: 'आना-जाना', active: true },
             { id: 's8', admissionNo: 'ADM-108', name: 'दीया श्रीवास्तव', fatherName: 'अजय श्रीवास्तव', phone: '9839100108', className: '3-A', busId: 'v2', station: 'कपूरथला', monthlyFee: 950, routeType: 'आना-जाना', active: true },
@@ -1271,6 +1338,13 @@
               parsed.vehicles.forEach(v => { if (!v.session) v.session = '2026-27'; });
               parsed.students.forEach(st => { if (!st.session) st.session = '2026-27'; });
               parsed.payments.forEach(p => { if (!p.session) p.session = '2026-27'; });
+              parsed.students.forEach(st => { if (!('joiningDate' in st)) st.joiningDate = ''; });
+              if (!parsed.settings.devBrandName) parsed.settings.devBrandName = 'School Transport Systems';
+              if (!parsed.settings.devBrandTagline) parsed.settings.devBrandTagline = 'Powered by';
+              if (typeof parsed.settings.devBrandShow !== 'boolean') parsed.settings.devBrandShow = true;
+              if (Array.isArray(parsed.users) && !parsed.users.some(u => u.role === 'developer')) {
+                parsed.users.unshift({ id: 'u0', name: 'Developer Super Admin', username: 'developer', pin: '9999', role: 'developer', active: true });
+              }
               return parsed;
             }
           }
@@ -1368,12 +1442,16 @@
         return Array.from(set).sort((a, b) => a.localeCompare(b, 'hi'));
       }
 
-      function canWrite() {
-        return currentUser && (currentUser.role === 'admin' || currentUser.role === 'operator');
+      function isDeveloper() {
+        return currentUser && currentUser.role === 'developer';
       }
 
       function isAdmin() {
-        return currentUser && currentUser.role === 'admin';
+        return currentUser && (currentUser.role === 'admin' || currentUser.role === 'developer');
+      }
+
+      function canWrite() {
+        return currentUser && (currentUser.role === 'developer' || currentUser.role === 'admin' || currentUser.role === 'operator');
       }
 
       function showToast(message, type = 'success') {
@@ -1518,6 +1596,22 @@
         document.querySelectorAll('.perm-admin').forEach(el => {
           el.classList.toggle('hidden', !isAdmin());
         });
+        document.querySelectorAll('.perm-dev').forEach(el => {
+          el.classList.toggle('hidden', !isDeveloper());
+        });
+        const brandCard = document.getElementById('sidebarBrandingCard');
+        if (brandCard) {
+          brandCard.classList.toggle('hidden', state.settings.devBrandShow === false);
+          document.getElementById('sidebarBrandTagline').textContent = state.settings.devBrandTagline || 'Powered by';
+          document.getElementById('sidebarBrandName').textContent = state.settings.devBrandName || 'School Transport Systems';
+          const metaEl = document.getElementById('sidebarBrandMeta');
+          if (metaEl) {
+            const parts = [];
+            if (state.settings.devBrandPhone) parts.push(esc(state.settings.devBrandPhone));
+            if (state.settings.devBrandUrl) parts.push(`<a href="${esc(state.settings.devBrandUrl)}" target="_blank" rel="noopener" class="text-bus-400 hover:underline">${esc(state.settings.devBrandUrl.replace(/^https?:\/\//, ''))}</a>`);
+            metaEl.innerHTML = parts.join(' • ');
+          }
+        }
         document.getElementById('quickCollectBtn').classList.toggle('hidden', !canWrite());
 
         const banner = document.getElementById('roleNoticeBanner');
@@ -2029,8 +2123,13 @@
         const busId = document.getElementById('studentBusFilter').value || 'all';
         const station = document.getElementById('studentStationFilter').value || 'all';
         const status = document.getElementById('studentStatusFilter').value || 'all';
+        const activeFilterEl = document.getElementById('studentActiveFilter');
+        const activeFilter = activeFilterEl ? activeFilterEl.value : 'all';
 
         return getSessionStudents().filter(s => {
+          const isAct = s.active !== false;
+          if (activeFilter === 'active' && !isAct) return false;
+          if (activeFilter === 'inactive' && isAct) return false;
           if (busId !== 'all' && s.busId !== busId) return false;
           if (station !== 'all' && s.station !== station) return false;
           const stInfo = getStudentMonthStatus(s, month);
@@ -2065,8 +2164,11 @@
           return `
             <tr class="hover:bg-slate-50">
               <td class="px-4 py-3">
-                <div class="font-semibold text-slate-900">${esc(s.name)}</div>
-                <div class="text-xs text-slate-500">${esc(s.fatherName || '-')} • ${esc(s.phone || '-')}</div>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="font-semibold text-slate-900">${esc(s.name)}</span>
+                  <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full border ${s.active !== false ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-300'}">${s.active !== false ? (currentLang === 'en' ? 'Active' : 'सक्रिय') : (currentLang === 'en' ? 'Inactive' : 'निष्क्रिय')}</span>
+                </div>
+                <div class="text-xs text-slate-500">${esc(s.fatherName || '-')} • ${esc(s.phone || '-')}${s.joiningDate ? ` • <span class="text-slate-400">${currentLang === 'en' ? 'Joined' : 'प्रवेश'}: ${formatDateHI(s.joiningDate)}</span>` : ''}</div>
               </td>
               <td class="px-4 py-3 whitespace-nowrap text-xs font-medium text-slate-700">${esc(s.className)}</td>
               <td class="px-4 py-3 whitespace-nowrap">
@@ -2094,7 +2196,7 @@
         if (window.lucide) lucide.createIcons();
       }
 
-      ['studentSearch', 'studentMonthFilter', 'studentBusFilter', 'studentStationFilter', 'studentStatusFilter'].forEach(id => {
+      ['studentSearch', 'studentMonthFilter', 'studentBusFilter', 'studentStationFilter', 'studentStatusFilter', 'studentActiveFilter'].forEach(id => {
         document.getElementById(id).addEventListener('input', renderStudents);
         document.getElementById(id).addEventListener('change', renderStudents);
       });
@@ -2164,12 +2266,25 @@
                   <datalist id="stationsDatalist">${getAllStations().map(st => `<option value="${esc(st)}"></option>`).join('')}</datalist>
                 </div>
               </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-600 mb-1">रूट प्रकार</label>
-                <select id="sRouteType" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
-                  <option value="आना-जाना" ${!isEdit || student.routeType === 'आना-जाना' ? 'selected' : ''}>आना-जाना (Both Ways)</option>
-                  <option value="एक तरफ" ${isEdit && student.routeType === 'एक तरफ' ? 'selected' : ''}>एक तरफ (One Way)</option>
-                </select>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">${currentLang === 'en' ? 'Route Type' : 'रूट प्रकार'}</label>
+                  <select id="sRouteType" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                    <option value="आना-जाना" ${!isEdit || student.routeType === 'आना-जाना' ? 'selected' : ''}>${currentLang === 'en' ? 'Both Ways' : 'आना-जाना'}</option>
+                    <option value="एक तरफ" ${isEdit && student.routeType === 'एक तरफ' ? 'selected' : ''}>${currentLang === 'en' ? 'One Way' : 'एक तरफ'}</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">${currentLang === 'en' ? 'Joining Date' : 'जॉइनिंग तिथि'}</label>
+                  <input id="sJoiningDate" type="date" value="${esc(isEdit ? (student.joiningDate || '') : TODAY)}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-bus-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">${currentLang === 'en' ? 'Student Status' : 'छात्र स्थिति'}</label>
+                  <select id="sActiveStatus" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                    <option value="true" ${!isEdit || student.active !== false ? 'selected' : ''}>${currentLang === 'en' ? 'Active' : 'सक्रिय (Active)'}</option>
+                    <option value="false" ${isEdit && student.active === false ? 'selected' : ''}>${currentLang === 'en' ? 'Inactive' : 'निष्क्रिय (Inactive)'}</option>
+                  </select>
+                </div>
               </div>
               <div class="flex justify-end gap-2 pt-2">
                 <button type="button" id="cancelStudentModal" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold">रद्द करें</button>
@@ -2191,7 +2306,8 @@
             busId: document.getElementById('sBus').value,
             station: document.getElementById('sStation').value.trim(),
             routeType: document.getElementById('sRouteType').value,
-            active: true
+            joiningDate: document.getElementById('sJoiningDate').value || '',
+            active: document.getElementById('sActiveStatus').value !== 'false' 
           };
           if (isEdit) {
             Object.assign(student, data);
@@ -3413,6 +3529,14 @@
         document.getElementById('settingSchoolPhone').value = state.settings.schoolPhone || '';
         document.getElementById('settingSession').value = state.settings.session || '2026-27';
         applySchoolBrandUI();
+        const dbt = document.getElementById('devBrandTaglineInput');
+        if (dbt) {
+          dbt.value = state.settings.devBrandTagline || 'Powered by';
+          document.getElementById('devBrandNameInput').value = state.settings.devBrandName || 'School Transport Systems';
+          document.getElementById('devBrandPhoneInput').value = state.settings.devBrandPhone || '';
+          document.getElementById('devBrandUrlInput').value = state.settings.devBrandUrl || '';
+          document.getElementById('devBrandShowInput').checked = state.settings.devBrandShow !== false;
+        }
 
         document.getElementById('storageStats').innerHTML = `
           <div class="bg-slate-50 rounded-xl p-2.5 text-center border border-slate-100">
@@ -3440,8 +3564,8 @@
               <td class="px-4 py-3 text-xs font-mono text-slate-500">${isAdmin() ? esc(u.pin) : '••••'}</td>
               <td class="px-4 py-3"><span class="text-xs font-semibold ${u.active ? 'text-emerald-600' : 'text-rose-600'}">${u.active ? 'सक्रिय' : 'निष्क्रिय'}</span></td>
               <td class="px-4 py-3 text-right whitespace-nowrap">
-                ${isAdmin() ? `<button data-edit-user="${u.id}" class="text-blue-600 hover:underline text-xs font-semibold mr-2">संपादित</button>` : ''}
-                ${isAdmin() && !isSelf ? `<button data-del-user="${u.id}" class="text-rose-600 hover:underline text-xs font-semibold">हटाएं</button>` : ''}
+                ${(isDeveloper() || (isAdmin() && u.role !== 'developer')) ? `<button data-edit-user="${u.id}" class="text-blue-600 hover:underline text-xs font-semibold mr-2">${currentLang === 'en' ? 'Edit' : 'संपादित'}</button>` : ''}
+                ${((isDeveloper() || (isAdmin() && u.role !== 'developer')) && !isSelf && u.role !== 'developer') ? `<button data-del-user="${u.id}" class="text-rose-600 hover:underline text-xs font-semibold">${currentLang === 'en' ? 'Delete' : 'हटाएं'}</button>` : ''}
               </td>
             </tr>
           `;
@@ -3505,6 +3629,20 @@
         saveState();
         applySchoolBrandUI();
         showToast(currentLang === 'en' ? 'School logo removed' : 'स्कूल लोगो हटाया गया');
+      });
+
+      
+      document.getElementById('devBrandingForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!isDeveloper()) { showToast('Only Developer Super Admin can update branding', 'warning'); return; }
+        state.settings.devBrandTagline = document.getElementById('devBrandTaglineInput').value.trim() || 'Powered by';
+        state.settings.devBrandName = document.getElementById('devBrandNameInput').value.trim() || 'School Transport Systems';
+        state.settings.devBrandPhone = document.getElementById('devBrandPhoneInput').value.trim();
+        state.settings.devBrandUrl = document.getElementById('devBrandUrlInput').value.trim();
+        state.settings.devBrandShow = document.getElementById('devBrandShowInput').checked;
+        saveState();
+        applyUserUI();
+        showToast(currentLang === 'en' ? 'Developer branding updated!' : 'ब्रांडिंग सफलतापूर्वक अपडेट हो गई!');
       });
 
       document.getElementById('addUserBtn').addEventListener('click', () => openUserModal(null));

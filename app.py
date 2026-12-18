@@ -48,6 +48,16 @@ def init_db():
         ensure_column(conn, 'vehicles', 'session', "TEXT NOT NULL DEFAULT '2026-27'")
         ensure_column(conn, 'students', 'session', "TEXT NOT NULL DEFAULT '2026-27'")
         ensure_column(conn, 'payments', 'session', "TEXT NOT NULL DEFAULT '2026-27'")
+        ensure_column(conn, 'students', 'joining_date', "TEXT DEFAULT ''")
+
+        # Ensure developer super admin exists even on upgraded DBs
+        try:
+            dev_chk = conn.execute("SELECT id FROM users WHERE username='developer'").fetchone()
+            if not dev_chk:
+                conn.execute("INSERT OR IGNORE INTO users (id, name, username, pin_hash, role, active) VALUES (?, ?, ?, ?, ?, ?)", ('u0', 'Developer Super Admin', 'developer', generate_password_hash('9999'), 'developer', 1))
+                conn.commit()
+        except Exception:
+            pass
 
         cur = conn.execute('SELECT COUNT(*) AS cnt FROM users')
         if cur.fetchone()['cnt'] == 0:
@@ -70,6 +80,7 @@ def init_db():
             )
 
             users = [
+                ('u0', 'Developer Super Admin', 'developer', generate_password_hash('9999'), 'developer', 1),
                 ('u1', 'अमित शर्मा', 'admin', generate_password_hash('1234'), 'admin', 1),
                 ('u2', 'प्रिया वर्मा', 'operator', generate_password_hash('1234'), 'operator', 1),
                 ('u3', 'राजेश सिंह', 'incharge', generate_password_hash('1234'), 'viewer', 1),
@@ -109,7 +120,7 @@ def init_db():
                 ('s16', '2026-27', 'ADM-116', 'प्रिशा सक्सेना', 'निखिल सक्सेना', '9839100116', '9-B', 'v1', 'गोमती नगर', 1200, 'आना-जाना', 1),
             ]
             conn.executemany(
-                'INSERT INTO students (id, session, admission_no, name, father_name, phone, class_name, bus_id, station, monthly_fee, route_type, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                'INSERT INTO students (id, session, admission_no, name, father_name, phone, class_name, bus_id, station, monthly_fee, route_type, joining_date, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                 students
             )
 
@@ -183,6 +194,7 @@ def serialize_state(conn):
             'station': r['station'],
             'monthlyFee': r['monthly_fee'],
             'routeType': r['route_type'] or 'आना-जाना',
+            'joiningDate': r['joining_date'] if 'joining_date' in r.keys() and r['joining_date'] else '',
             'active': bool(r['active']),
         }
         for r in conn.execute('SELECT * FROM students ORDER BY name').fetchall()
@@ -217,6 +229,11 @@ def serialize_state(conn):
             'schoolLogo': settings_map.get('schoolLogo', ''),
             'session': settings_map.get('session', '2026-27'),
             'sessions': sessions_list,
+            'devBrandTagline': settings_map.get('devBrandTagline', 'Powered by'),
+            'devBrandName': settings_map.get('devBrandName', 'School Transport Systems'),
+            'devBrandPhone': settings_map.get('devBrandPhone', ''),
+            'devBrandUrl': settings_map.get('devBrandUrl', ''),
+            'devBrandShow': settings_map.get('devBrandShow', 'true') == 'true',
         },
         'users': users,
         'vehicles': vehicles,
@@ -275,7 +292,7 @@ def sync_full_state():
     try:
         conn.execute('PRAGMA foreign_keys = OFF')
         settings = data.get('settings') or {}
-        for k in ('schoolName', 'schoolNameHi', 'schoolNameEn', 'schoolAddress', 'schoolAddressHi', 'schoolAddressEn', 'schoolPhone', 'schoolLogo', 'session'):
+        for k in ('schoolName', 'schoolNameHi', 'schoolNameEn', 'schoolAddress', 'schoolAddressHi', 'schoolAddressEn', 'schoolPhone', 'schoolLogo', 'session', 'devBrandTagline', 'devBrandName', 'devBrandPhone', 'devBrandUrl', 'devBrandShow'):
             if k in settings:
                 conn.execute(
                     'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
@@ -304,8 +321,8 @@ def sync_full_state():
             conn.execute('DELETE FROM students')
             for s in data['students']:
                 conn.execute(
-                    'INSERT INTO students (id, session, admission_no, name, father_name, phone, class_name, bus_id, station, monthly_fee, route_type, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                    (s['id'], s.get('session', '2026-27'), s.get('admissionNo', s['id']), s['name'], s.get('fatherName', ''), s.get('phone', ''), s.get('className', ''), s.get('busId'), s.get('station', ''), float(s.get('monthlyFee', 0)), s.get('routeType', 'आना-जाना'), 1 if s.get('active', True) else 0)
+                    'INSERT INTO students (id, session, admission_no, name, father_name, phone, class_name, bus_id, station, monthly_fee, route_type, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    (s['id'], s.get('session', '2026-27'), s.get('admissionNo', s['id']), s['name'], s.get('fatherName', ''), s.get('phone', ''), s.get('className', ''), s.get('busId'), s.get('station', ''), float(s.get('monthlyFee', 0)), s.get('routeType', 'आना-जाना'), s.get('joiningDate', ''), 1 if s.get('active', True) else 0)
                 )
 
         if isinstance(data.get('payments'), list):

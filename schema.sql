@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS users (
     name TEXT NOT NULL,
     username TEXT UNIQUE NOT NULL,
     pin_hash TEXT NOT NULL,
-    role TEXT NOT NULL CHECK(role IN ('admin', 'operator', 'viewer')),
+    role TEXT NOT NULL CHECK(role IN ('developer', 'admin', 'operator', 'viewer')),
     active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS students (
     station TEXT NOT NULL,
     monthly_fee REAL NOT NULL DEFAULT 0,
     route_type TEXT DEFAULT 'आना-जाना',
+    joining_date TEXT DEFAULT '',
     active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (bus_id) REFERENCES vehicles(id) ON DELETE SET NULL

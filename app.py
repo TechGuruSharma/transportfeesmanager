@@ -3,7 +3,6 @@ import os
 import secrets
 import sqlite3
 import time
-from functools import wraps
 from pathlib import Path
 
 from flask import Flask, jsonify, request, send_from_directory
@@ -15,12 +14,23 @@ DB_PATH = Path(os.environ.get('DB_PATH', BASE_DIR / 'school_transport.db'))
 SCHEMA_PATH = BASE_DIR / 'schema.sql'
 STATIC_DIR = BASE_DIR / 'static'
 
+DATABASE_URL = (os.environ.get('DATABASE_URL') or '').strip()
+if DATABASE_URL.startswith('postgres://'):
+    DATABASE_URL = DATABASE_URL.replace('postgres://', 'postgresql://', 1)
+
+USE_POSTGRES = bool(DATABASE_URL)
+if USE_POSTGRES:
+    import psycopg2
+    import psycopg2.extras
+
 app = Flask(__name__, static_folder=str(STATIC_DIR))
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', secrets.token_hex(32))
 CORS(app, resources={r"/api/*": {"origins": "*"}})
 
 
-def get_db():
+def get_conn():
+    if USE_POSTGRES:
+        return psycopg2.connect(DATABASE_URL, cursor_factory=psycopg2.extras.RealDictCursor)
     conn = sqlite3.connect(str(DB_PATH), timeout=20, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute('PRAGMA busy_timeout = 15000')
@@ -29,38 +39,124 @@ def get_db():
     return conn
 
 
-def gen_id(prefix):
-    return f"{prefix}_{int(time.time() * 1000)}_{secrets.token_hex(3)}"
+def q(sql):
+    """Convert SQLite '?' placeholders to PostgreSQL '%s' when USE_POSTGRES is True."""
+    return sql.replace('?', '%s') if USE_POSTGRES else sql
 
 
-def ensure_column(conn, table, col, definition):
-    cols = [r['name'] for r in conn.execute(f'PRAGMA table_info({table})').fetchall()]
-    if col not in cols:
-        conn.execute(f'ALTER TABLE {table} ADD COLUMN {col} {definition}')
+def fetchall(conn, sql, params=()):
+    cur = conn.cursor()
+    cur.execute(q(sql), params)
+    return cur.fetchall()
+
+
+def fetchone(conn, sql, params=()):
+    cur = conn.cursor()
+    cur.execute(q(sql), params)
+    return cur.fetchone()
+
+
+def execute(conn, sql, params=()):
+    cur = conn.cursor()
+    cur.execute(q(sql), params)
+    return cur
+
+
+def upsert_setting(conn, key, value):
+    execute(
+        conn,
+        'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value',
+        (key, str(value))
+    )
 
 
 def init_db():
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with get_db() as conn:
-        conn.executescript(SCHEMA_PATH.read_text(encoding='utf-8'))
+    conn = get_conn()
+    try:
+        if USE_POSTGRES:
+            cur = conn.cursor()
+            cur.execute('''
+                CREATE TABLE IF NOT EXISTS settings (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS users (
+                    id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    username TEXT UNIQUE NOT NULL,
+                    pin_hash TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE IF NOT EXISTS vehicles (
+                    id TEXT PRIMARY KEY,
+                    session TEXT NOT NULL DEFAULT '2026-27',
+                    code TEXT NOT NULL,
+                    reg_no TEXT NOT NULL,
+                    route TEXT NOT NULL,
+                    driver TEXT NOT NULL,
+                    phone TEXT DEFAULT '',
+                    helper TEXT DEFAULT '',
+                    capacity INTEGER NOT NULL DEFAULT 35,
+                    stations_json TEXT NOT NULL DEFAULT '[]',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE IF NOT EXISTS students (
+                    id TEXT PRIMARY KEY,
+                    session TEXT NOT NULL DEFAULT '2026-27',
+                    admission_no TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    father_name TEXT DEFAULT '',
+                    phone TEXT DEFAULT '',
+                    class_name TEXT NOT NULL,
+                    bus_id TEXT,
+                    station TEXT NOT NULL,
+                    monthly_fee DOUBLE PRECISION NOT NULL DEFAULT 0,
+                    route_type TEXT DEFAULT 'आना-जाना',
+                    joining_date TEXT DEFAULT '',
+                    active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE IF NOT EXISTS payments (
+                    id TEXT PRIMARY KEY,
+                    session TEXT NOT NULL DEFAULT '2026-27',
+                    receipt_no TEXT UNIQUE NOT NULL,
+                    student_id TEXT,
+                    month TEXT NOT NULL,
+                    amount DOUBLE PRECISION NOT NULL,
+                    date TEXT NOT NULL,
+                    mode TEXT NOT NULL,
+                    remarks TEXT DEFAULT '',
+                    collected_by TEXT NOT NULL,
+                    collected_by_id TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            ''')
+        else:
+            DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+            conn.executescript(SCHEMA_PATH.read_text(encoding='utf-8'))
+            for tbl, col, defn in [
+                ('vehicles', 'session', "TEXT NOT NULL DEFAULT '2026-27'"),
+                ('students', 'session', "TEXT NOT NULL DEFAULT '2026-27'"),
+                ('payments', 'session', "TEXT NOT NULL DEFAULT '2026-27'"),
+                ('students', 'joining_date', "TEXT DEFAULT ''"),
+            ]:
+                cols = [r['name'] for r in conn.execute(f'PRAGMA table_info({tbl})').fetchall()]
+                if col not in cols:
+                    conn.execute(f'ALTER TABLE {tbl} ADD COLUMN {col} {defn}')
 
-        # Safe migration for existing databases
-        ensure_column(conn, 'vehicles', 'session', "TEXT NOT NULL DEFAULT '2026-27'")
-        ensure_column(conn, 'students', 'session', "TEXT NOT NULL DEFAULT '2026-27'")
-        ensure_column(conn, 'payments', 'session', "TEXT NOT NULL DEFAULT '2026-27'")
-        ensure_column(conn, 'students', 'joining_date', "TEXT DEFAULT ''")
+        # Ensure developer super admin exists
+        dev_chk = fetchone(conn, "SELECT id FROM users WHERE username = ?", ('developer',))
+        if not dev_chk:
+            execute(
+                conn,
+                "INSERT INTO users (id, name, username, pin_hash, role, active) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
+                ('u0', 'Developer Super Admin', 'developer', generate_password_hash('9999'), 'developer', 1)
+            )
 
-        # Ensure developer super admin exists even on upgraded DBs
-        try:
-            dev_chk = conn.execute("SELECT id FROM users WHERE username='developer'").fetchone()
-            if not dev_chk:
-                conn.execute("INSERT OR IGNORE INTO users (id, name, username, pin_hash, role, active) VALUES (?, ?, ?, ?, ?, ?)", ('u0', 'Developer Super Admin', 'developer', generate_password_hash('9999'), 'developer', 1))
-                conn.commit()
-        except Exception:
-            pass
-
-        cur = conn.execute('SELECT COUNT(*) AS cnt FROM users')
-        if cur.fetchone()['cnt'] == 0:
+        cnt_row = fetchone(conn, 'SELECT COUNT(*) AS cnt FROM users')
+        if cnt_row['cnt'] <= 1:
             seed_settings = {
                 'schoolName': 'सरस्वती विद्या मंदिर सीनियर सेकेंडरी स्कूल',
                 'schoolNameHi': 'सरस्वती विद्या मंदिर सीनियर सेकेंडरी स्कूल',
@@ -72,80 +168,84 @@ def init_db():
                 'schoolLogo': '',
                 'session': '2026-27',
                 'sessions': json.dumps(['2025-26', '2026-27', '2027-28']),
-                'receiptCounter': '1028'
+                'receiptCounter': '1028',
+                'devBrandTagline': 'Powered by',
+                'devBrandName': 'School Transport Systems',
+                'devBrandPhone': '',
+                'devBrandUrl': '',
+                'devBrandShow': 'true',
             }
-            conn.executemany(
-                'INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)',
-                list(seed_settings.items())
-            )
+            for k, v in seed_settings.items():
+                execute(
+                    conn,
+                    'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING',
+                    (k, v)
+                )
 
-            users = [
-                ('u0', 'Developer Super Admin', 'developer', generate_password_hash('9999'), 'developer', 1),
+            for row in [
                 ('u1', 'अमित शर्मा', 'admin', generate_password_hash('1234'), 'admin', 1),
                 ('u2', 'प्रिया वर्मा', 'operator', generate_password_hash('1234'), 'operator', 1),
                 ('u3', 'राजेश सिंह', 'incharge', generate_password_hash('1234'), 'viewer', 1),
-            ]
-            conn.executemany(
-                'INSERT INTO users (id, name, username, pin_hash, role, active) VALUES (?, ?, ?, ?, ?, ?)',
-                users
-            )
+            ]:
+                execute(
+                    conn,
+                    'INSERT INTO users (id, name, username, pin_hash, role, active) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING',
+                    row
+                )
 
-            vehicles = [
-                ('v1', '2026-27', 'बस 01', 'UP-32-BN-1042', 'गोमती नगर - हजरतगंज', 'रामेश्वर यादव', '9415011223', 'सुरेश कुमार', 40, json.dumps(['गोमती नगर', 'पत्रकारपुरम', 'पॉलिटेक्निक', 'हजरतगंज'], ensure_ascii=False)),
-                ('v2', '2026-27', 'बस 02', 'UP-32-BN-2085', 'इंदिरा नगर - कपूरथला', 'महेश तिवारी', '9415022334', 'दीपक पाल', 36, json.dumps(['इंदिरा नगर', 'मुंशी पुलिया', 'विकास नगर', 'कपूरथला'], ensure_ascii=False)),
-                ('v3', '2026-27', 'बस 03', 'UP-32-BN-3118', 'आलमबाग - चारबाग', 'विजय प्रकाश', '9415033445', 'राजू वर्मा', 32, json.dumps(['आलमबाग', 'कृष्णानगर', 'सिंगार नगर', 'चारबाग'], ensure_ascii=False)),
-                ('v4', '2026-27', 'वैन 04', 'UP-32-CT-4410', 'जानकीपुरम - अलीगंज', 'संजय मिश्रा', '9415044556', 'पवन कुमार', 18, json.dumps(['जानकीपुरम', 'सीतापुर रोड', 'अलीगंज'], ensure_ascii=False)),
-            ]
-            conn.executemany(
-                'INSERT INTO vehicles (id, session, code, reg_no, route, driver, phone, helper, capacity, stations_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                vehicles
-            )
+            v_cnt = fetchone(conn, 'SELECT COUNT(*) AS cnt FROM vehicles')['cnt']
+            if v_cnt == 0:
+                vehicles = [
+                    ('v1', '2026-27', 'बस 01', 'UP-32-BN-1042', 'गोमती नगर - हजरतगंज', 'रामेश्वर यादव', '9415011223', 'सुरेश कुमार', 40, json.dumps(['गोमती नगर', 'पत्रकारपुरम', 'पॉलिटेक्निक', 'हजरतगंज'], ensure_ascii=False)),
+                    ('v2', '2026-27', 'बस 02', 'UP-32-BN-2085', 'इंदिरा नगर - कपूरथला', 'महेश तिवारी', '9415022334', 'दीपक पाल', 36, json.dumps(['इंदिरा नगर', 'मुंशी पुलिया', 'विकास नगर', 'कपूरथला'], ensure_ascii=False)),
+                    ('v3', '2026-27', 'बस 03', 'UP-32-BN-3118', 'आलमबाग - चारबाग', 'विजय प्रकाश', '9415033445', 'राजू वर्मा', 32, json.dumps(['आलमबाग', 'कृष्णानगर', 'सिंगार नगर', 'चारबाग'], ensure_ascii=False)),
+                    ('v4', '2026-27', 'वैन 04', 'UP-32-CT-4410', 'जानकीपुरम - अलीगंज', 'संजय मिश्रा', '9415044556', 'पवन कुमार', 18, json.dumps(['जानकीपुरम', 'सीतापुर रोड', 'अलीगंज'], ensure_ascii=False)),
+                ]
+                for row in vehicles:
+                    execute(conn, 'INSERT INTO vehicles (id, session, code, reg_no, route, driver, phone, helper, capacity, stations_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', row)
 
-            students = [
-                ('s1', '2026-27', 'ADM-101', 'आरव गुप्ता', 'विनोद गुप्ता', '9839100101', '8-A', 'v1', 'गोमती नगर', 1200, 'आना-जाना', 1),
-                ('s2', '2026-27', 'ADM-102', 'अनन्या मिश्रा', 'राकेश मिश्रा', '9839100102', '6-B', 'v1', 'पत्रकारपुरम', 1100, 'आना-जाना', 1),
-                ('s3', '2026-27', 'ADM-103', 'कबीर सिंह', 'धर्मेंद्र सिंह', '9839100103', '9-A', 'v1', 'पॉलिटेक्निक', 1000, 'आना-जाना', 1),
-                ('s4', '2026-27', 'ADM-104', 'काव्या पांडेय', 'संजीव पांडेय', '9839100104', '5-A', 'v1', 'हजरतगंज', 900, 'आना-जाना', 1),
-                ('s5', '2026-27', 'ADM-105', 'विहान वर्मा', 'अशोक वर्मा', '9839100105', '7-A', 'v2', 'इंदिरा नगर', 1200, 'आना-जाना', 1),
-                ('s6', '2026-27', 'ADM-106', 'सानवी शुक्ला', 'प्रदीप शुक्ला', '9839100106', '4-B', 'v2', 'मुंशी पुलिया', 1100, 'आना-जाना', 1),
-                ('s7', '2026-27', 'ADM-107', 'आदित्य तिवारी', 'मनोज तिवारी', '9839100107', '10-A', 'v2', 'विकास नगर', 1000, 'आना-जाना', 1),
-                ('s8', '2026-27', 'ADM-108', 'दीया श्रीवास्तव', 'अजय श्रीवास्तव', '9839100108', '3-A', 'v2', 'कपूरथला', 950, 'आना-जाना', 1),
-                ('s9', '2026-27', 'ADM-109', 'रोहन यादव', 'सुनील यादव', '9839100109', '8-B', 'v3', 'आलमबाग', 1300, 'आना-जाना', 1),
-                ('s10', '2026-27', 'ADM-110', 'इशिता राय', 'पंकज राय', '9839100110', '6-A', 'v3', 'कृष्णानगर', 1250, 'आना-जाना', 1),
-                ('s11', '2026-27', 'ADM-111', 'अर्जुन मौर्य', 'राम प्रकाश', '9839100111', '7-B', 'v3', 'सिंगार नगर', 1100, 'आना-जाना', 1),
-                ('s12', '2026-27', 'ADM-112', 'मीरा जोशी', 'हरीश जोशी', '9839100112', '5-B', 'v3', 'चारबाग', 1000, 'एक तरफ', 1),
-                ('s13', '2026-27', 'ADM-113', 'रेयांश दुबे', 'आशीष दुबे', '9839100113', '2-A', 'v4', 'जानकीपुरम', 1150, 'आना-जाना', 1),
-                ('s14', '2026-27', 'ADM-114', 'नैना अग्रवाल', 'रोहित अग्रवाल', '9839100114', '1-A', 'v4', 'सीतापुर रोड', 1000, 'आना-जाना', 1),
-                ('s15', '2026-27', 'ADM-115', 'यश चौहान', 'वीरेंद्र चौहान', '9839100115', '4-A', 'v4', 'अलीगंज', 900, 'आना-जाना', 1),
-                ('s16', '2026-27', 'ADM-116', 'प्रिशा सक्सेना', 'निखिल सक्सेना', '9839100116', '9-B', 'v1', 'गोमती नगर', 1200, 'आना-जाना', 1),
-            ]
-            conn.executemany(
-                'INSERT INTO students (id, session, admission_no, name, father_name, phone, class_name, bus_id, station, monthly_fee, route_type, joining_date, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                students
-            )
+                students = [
+                    ('s1', '2026-27', 'ADM-101', 'आरव गुप्ता', 'विनोद गुप्ता', '9839100101', '8-A', 'v1', 'गोमती नगर', 1200, 'आना-जाना', '2026-04-01', 1),
+                    ('s2', '2026-27', 'ADM-102', 'अनन्या मिश्रा', 'राकेश मिश्रा', '9839100102', '6-B', 'v1', 'पत्रकारपुरम', 1100, 'आना-जाना', '2026-04-03', 1),
+                    ('s3', '2026-27', 'ADM-103', 'कबीर सिंह', 'धर्मेंद्र सिंह', '9839100103', '9-A', 'v1', 'पॉलिटेक्निक', 1000, 'आना-जाना', '2026-04-05', 1),
+                    ('s4', '2026-27', 'ADM-104', 'काव्या पांडेय', 'संजीव पांडेय', '9839100104', '5-A', 'v1', 'हजरतगंज', 900, 'आना-जाना', '2026-04-10', 1),
+                    ('s5', '2026-27', 'ADM-105', 'विहान वर्मा', 'अशोक वर्मा', '9839100105', '7-A', 'v2', 'इंदिरा नगर', 1200, 'आना-जाना', '2026-04-12', 1),
+                    ('s6', '2026-27', 'ADM-106', 'सानवी शुक्ला', 'प्रदीप शुक्ला', '9839100106', '4-B', 'v2', 'मुंशी पुलिया', 1100, 'आना-जाना', '2026-04-15', 1),
+                    ('s7', '2026-27', 'ADM-107', 'आदित्य तिवारी', 'मनोज तिवारी', '9839100107', '10-A', 'v2', 'विकास नगर', 1000, 'आना-जाना', '2026-04-18', 1),
+                    ('s8', '2026-27', 'ADM-108', 'दीया श्रीवास्तव', 'अजय श्रीवास्तव', '9839100108', '3-A', 'v2', 'कपूरथला', 950, 'आना-जाना', '2026-04-20', 1),
+                    ('s9', '2026-27', 'ADM-109', 'रोहन यादव', 'सुनील यादव', '9839100109', '8-B', 'v3', 'आलमबाग', 1300, 'आना-जाना', '2026-04-22', 1),
+                    ('s10', '2026-27', 'ADM-110', 'इशिता राय', 'पंकज राय', '9839100110', '6-A', 'v3', 'कृष्णानगर', 1250, 'आना-जाना', '2026-04-25', 1),
+                    ('s11', '2026-27', 'ADM-111', 'अर्जुन मौर्य', 'राम प्रकाश', '9839100111', '7-B', 'v3', 'सिंगार नगर', 1100, 'आना-जाना', '2026-05-01', 1),
+                    ('s12', '2026-27', 'ADM-112', 'मीरा जोशी', 'हरीश जोशी', '9839100112', '5-B', 'v3', 'चारबाग', 1000, 'एक तरफ', '2026-05-03', 1),
+                    ('s13', '2026-27', 'ADM-113', 'रेयांश दुबे', 'आशीष दुबे', '9839100113', '2-A', 'v4', 'जानकीपुरम', 1150, 'आना-जाना', '2026-05-05', 1),
+                    ('s14', '2026-27', 'ADM-114', 'नैना अग्रवाल', 'रोहित अग्रवाल', '9839100114', '1-A', 'v4', 'सीतापुर रोड', 1000, 'आना-जाना', '2026-05-10', 1),
+                    ('s15', '2026-27', 'ADM-115', 'यश चौहान', 'वीरेंद्र चौहान', '9839100115', '4-A', 'v4', 'अलीगंज', 900, 'आना-जाना', '2026-05-12', 1),
+                    ('s16', '2026-27', 'ADM-116', 'प्रिशा सक्सेना', 'निखिल सक्सेना', '9839100116', '9-B', 'v1', 'गोमती नगर', 1200, 'आना-जाना', '2026-05-15', 1),
+                ]
+                for row in students:
+                    execute(conn, 'INSERT INTO students (id, session, admission_no, name, father_name, phone, class_name, bus_id, station, monthly_fee, route_type, joining_date, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', row)
 
-            payments = [
-                ('p19', '2026-27', 'REC-2026-1019', 's1', '2026-12', 1200, '2026-12-03', 'UPI', '', 'अमित शर्मा', 'u1'),
-                ('p20', '2026-27', 'REC-2026-1020', 's2', '2026-12', 1100, '2026-12-05', 'नकद', '', 'प्रिया वर्मा', 'u2'),
-                ('p21', '2026-27', 'REC-2026-1021', 's5', '2026-12', 1200, '2026-12-07', 'UPI', '', 'प्रिया वर्मा', 'u2'),
-                ('p22', '2026-27', 'REC-2026-1022', 's6', '2026-12', 600, '2026-12-10', 'नकद', 'आंशिक भुगतान', 'अमित शर्मा', 'u1'),
-                ('p23', '2026-27', 'REC-2026-1023', 's9', '2026-12', 1300, '2026-12-12', 'बैंक ट्रांसफर', 'UTR-45109', 'अमित शर्मा', 'u1'),
-                ('p24', '2026-27', 'REC-2026-1024', 's10', '2026-12', 1250, '2026-12-15', 'UPI', '', 'प्रिया वर्मा', 'u2'),
-                ('p25', '2026-27', 'REC-2026-1025', 's13', '2026-12', 1150, '2026-12-17', 'UPI', '', 'अमित शर्मा', 'u1'),
-                ('p26', '2026-27', 'REC-2026-1026', 's14', '2026-12', 1000, '2026-12-17', 'नकद', '', 'प्रिया वर्मा', 'u2'),
-                ('p27', '2026-27', 'REC-2026-1027', 's16', '2026-12', 1200, '2026-12-17', 'UPI', '', 'अमित शर्मा', 'u1'),
-            ]
-            conn.executemany(
-                'INSERT INTO payments (id, session, receipt_no, student_id, month, amount, date, mode, remarks, collected_by, collected_by_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                payments
-            )
-            conn.commit()
+                payments = [
+                    ('p19', '2026-27', 'REC-2026-1019', 's1', '2026-12', 1200, '2026-12-03', 'UPI', '', 'अमित शर्मा', 'u1'),
+                    ('p20', '2026-27', 'REC-2026-1020', 's2', '2026-12', 1100, '2026-12-05', 'नकद', '', 'प्रिया वर्मा', 'u2'),
+                    ('p21', '2026-27', 'REC-2026-1021', 's5', '2026-12', 1200, '2026-12-07', 'UPI', '', 'प्रिया वर्मा', 'u2'),
+                    ('p22', '2026-27', 'REC-2026-1022', 's6', '2026-12', 600, '2026-12-10', 'नकद', 'आंशिक भुगतान', 'अमित शर्मा', 'u1'),
+                    ('p23', '2026-27', 'REC-2026-1023', 's9', '2026-12', 1300, '2026-12-12', 'बैंक ट्रांसफर', 'UTR-45109', 'अमित शर्मा', 'u1'),
+                    ('p24', '2026-27', 'REC-2026-1024', 's10', '2026-12', 1250, '2026-12-15', 'UPI', '', 'प्रिया वर्मा', 'u2'),
+                    ('p25', '2026-27', 'REC-2026-1025', 's13', '2026-12', 1150, '2026-12-17', 'UPI', '', 'अमित शर्मा', 'u1'),
+                    ('p26', '2026-27', 'REC-2026-1026', 's14', '2026-12', 1000, '2026-12-17', 'नकद', '', 'प्रिया वर्मा', 'u2'),
+                    ('p27', '2026-27', 'REC-2026-1027', 's16', '2026-12', 1200, '2026-12-17', 'UPI', '', 'अमित शर्मा', 'u1'),
+                ]
+                for row in payments:
+                    execute(conn, 'INSERT INTO payments (id, session, receipt_no, student_id, month, amount, date, mode, remarks, collected_by, collected_by_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', row)
+
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def serialize_state(conn):
-    settings_rows = conn.execute('SELECT key, value FROM settings').fetchall()
-    settings_map = {r['key']: r['value'] for r in settings_rows}
-
+    settings_map = {r['key']: r['value'] for r in fetchall(conn, 'SELECT key, value FROM settings')}
     try:
         sessions_list = json.loads(settings_map.get('sessions', '["2025-26","2026-27","2027-28"]'))
         if not isinstance(sessions_list, list) or not sessions_list:
@@ -162,29 +262,29 @@ def serialize_state(conn):
             'role': r['role'],
             'active': bool(r['active']),
         }
-        for r in conn.execute('SELECT id, name, username, role, active FROM users ORDER BY rowid').fetchall()
+        for r in fetchall(conn, 'SELECT id, name, username, role, active FROM users ORDER BY id')
     ]
 
     vehicles = [
         {
             'id': r['id'],
-            'session': r['session'] if 'session' in r.keys() and r['session'] else '2026-27',
+            'session': r.get('session') or '2026-27' if isinstance(r, dict) else (r['session'] or '2026-27'),
             'code': r['code'],
             'regNo': r['reg_no'],
             'route': r['route'],
             'driver': r['driver'],
             'phone': r['phone'] or '',
             'helper': r['helper'] or '',
-            'capacity': r['capacity'],
+            'capacity': int(r['capacity']),
             'stations': json.loads(r['stations_json'] or '[]'),
         }
-        for r in conn.execute('SELECT * FROM vehicles ORDER BY code').fetchall()
+        for r in fetchall(conn, 'SELECT * FROM vehicles ORDER BY code')
     ]
 
     students = [
         {
             'id': r['id'],
-            'session': r['session'] if 'session' in r.keys() and r['session'] else '2026-27',
+            'session': r['session'] or '2026-27',
             'admissionNo': r['admission_no'],
             'name': r['name'],
             'fatherName': r['father_name'] or '',
@@ -192,29 +292,29 @@ def serialize_state(conn):
             'className': r['class_name'],
             'busId': r['bus_id'],
             'station': r['station'],
-            'monthlyFee': r['monthly_fee'],
+            'monthlyFee': float(r['monthly_fee']),
             'routeType': r['route_type'] or 'आना-जाना',
-            'joiningDate': r['joining_date'] if 'joining_date' in r.keys() and r['joining_date'] else '',
+            'joiningDate': r['joining_date'] or '',
             'active': bool(r['active']),
         }
-        for r in conn.execute('SELECT * FROM students ORDER BY name').fetchall()
+        for r in fetchall(conn, 'SELECT * FROM students ORDER BY name')
     ]
 
     payments = [
         {
             'id': r['id'],
-            'session': r['session'] if 'session' in r.keys() and r['session'] else '2026-27',
+            'session': r['session'] or '2026-27',
             'receiptNo': r['receipt_no'],
             'studentId': r['student_id'],
             'month': r['month'],
-            'amount': r['amount'],
+            'amount': float(r['amount']),
             'date': r['date'],
             'mode': r['mode'],
             'remarks': r['remarks'] or '',
             'collectedBy': r['collected_by'],
             'collectedById': r['collected_by_id'],
         }
-        for r in conn.execute('SELECT * FROM payments ORDER BY date DESC, receipt_no DESC').fetchall()
+        for r in fetchall(conn, 'SELECT * FROM payments ORDER BY date DESC, receipt_no DESC')
     ]
 
     return {
@@ -246,9 +346,15 @@ def serialize_state(conn):
 @app.route('/api/health', methods=['GET'])
 def health():
     try:
-        with get_db() as conn:
-            cnt = conn.execute('SELECT COUNT(*) AS c FROM students').fetchone()['c']
-        return jsonify({'status': 'ok', 'database': 'sqlite', 'db_file': DB_PATH.name, 'students': cnt})
+        conn = get_conn()
+        cnt = fetchone(conn, 'SELECT COUNT(*) AS c FROM students')['c']
+        conn.close()
+        return jsonify({
+            'status': 'ok',
+            'database': 'postgresql' if USE_POSTGRES else 'sqlite',
+            'permanent': USE_POSTGRES,
+            'students': cnt
+        })
     except Exception as exc:
         return jsonify({'status': 'error', 'error': str(exc)}), 500
 
@@ -258,84 +364,76 @@ def login():
     data = request.get_json(force=True) or {}
     username = str(data.get('username', '')).strip().lower()
     pin = str(data.get('pin', '')).strip()
-    with get_db() as conn:
-        u = conn.execute(
-            'SELECT id, name, username, pin_hash, role, active FROM users WHERE LOWER(username) = ?',
-            (username,)
-        ).fetchone()
+    conn = get_conn()
+    try:
+        u = fetchone(conn, 'SELECT id, name, username, pin_hash, role, active FROM users WHERE LOWER(username) = ?', (username,))
         if not u or not u['active'] or not check_password_hash(u['pin_hash'], pin):
             return jsonify({'error': 'गलत यूजर आईडी या पिन'}), 401
-        return jsonify({
-            'user': {
-                'id': u['id'],
-                'name': u['name'],
-                'username': u['username'],
-                'role': u['role'],
-                'active': bool(u['active'])
-            }
-        })
+        return jsonify({'user': {'id': u['id'], 'name': u['name'], 'username': u['username'], 'role': u['role'], 'active': bool(u['active'])}})
+    finally:
+        conn.close()
 
 
 @app.route('/api/state', methods=['GET'])
 def get_state():
+    conn = get_conn()
     try:
-        with get_db() as conn:
-            return jsonify(serialize_state(conn))
+        return jsonify(serialize_state(conn))
     except Exception as exc:
         return jsonify({'error': str(exc)}), 500
+    finally:
+        conn.close()
 
 
 @app.route('/api/sync', methods=['POST'])
 def sync_full_state():
     data = request.get_json(force=True) or {}
-    conn = get_db()
+    conn = get_conn()
     try:
-        conn.execute('PRAGMA foreign_keys = OFF')
+        if not USE_POSTGRES:
+            conn.execute('PRAGMA foreign_keys = OFF')
+
         settings = data.get('settings') or {}
         for k in ('schoolName', 'schoolNameHi', 'schoolNameEn', 'schoolAddress', 'schoolAddressHi', 'schoolAddressEn', 'schoolPhone', 'schoolLogo', 'session', 'devBrandTagline', 'devBrandName', 'devBrandPhone', 'devBrandUrl', 'devBrandShow'):
             if k in settings:
-                conn.execute(
-                    'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
-                    (k, str(settings[k]))
-                )
+                val = str(settings[k]).lower() if k == 'devBrandShow' and isinstance(settings[k], bool) else str(settings[k])
+                upsert_setting(conn, k, val)
         if isinstance(settings.get('sessions'), list):
-            conn.execute(
-                'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
-                ('sessions', json.dumps(settings['sessions']))
-            )
+            upsert_setting(conn, 'sessions', json.dumps(settings['sessions']))
         if 'receiptCounter' in data:
-            conn.execute(
-                'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
-                ('receiptCounter', str(int(data['receiptCounter'])))
-            )
+            upsert_setting(conn, 'receiptCounter', str(int(data['receiptCounter'])))
 
         if isinstance(data.get('vehicles'), list):
-            conn.execute('DELETE FROM vehicles')
+            execute(conn, 'DELETE FROM vehicles')
             for v in data['vehicles']:
-                conn.execute(
+                execute(
+                    conn,
                     'INSERT INTO vehicles (id, session, code, reg_no, route, driver, phone, helper, capacity, stations_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                     (v['id'], v.get('session', '2026-27'), v['code'], v['regNo'], v['route'], v['driver'], v.get('phone', ''), v.get('helper', ''), int(v.get('capacity', 35)), json.dumps(v.get('stations', []), ensure_ascii=False))
                 )
 
         if isinstance(data.get('students'), list):
-            conn.execute('DELETE FROM students')
+            execute(conn, 'DELETE FROM students')
             for s in data['students']:
-                conn.execute(
-                    'INSERT INTO students (id, session, admission_no, name, father_name, phone, class_name, bus_id, station, monthly_fee, route_type, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                execute(
+                    conn,
+                    'INSERT INTO students (id, session, admission_no, name, father_name, phone, class_name, bus_id, station, monthly_fee, route_type, joining_date, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                     (s['id'], s.get('session', '2026-27'), s.get('admissionNo', s['id']), s['name'], s.get('fatherName', ''), s.get('phone', ''), s.get('className', ''), s.get('busId'), s.get('station', ''), float(s.get('monthlyFee', 0)), s.get('routeType', 'आना-जाना'), s.get('joiningDate', ''), 1 if s.get('active', True) else 0)
                 )
 
         if isinstance(data.get('payments'), list):
-            conn.execute('DELETE FROM payments')
+            execute(conn, 'DELETE FROM payments')
             for p in data['payments']:
-                conn.execute(
+                execute(
+                    conn,
                     'INSERT INTO payments (id, session, receipt_no, student_id, month, amount, date, mode, remarks, collected_by, collected_by_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                     (p['id'], p.get('session', '2026-27'), p['receiptNo'], p.get('studentId'), p['month'], float(p['amount']), p['date'], p['mode'], p.get('remarks', ''), p.get('collectedBy', 'एडमिन'), p.get('collectedById'))
                 )
 
-        conn.execute('PRAGMA foreign_keys = ON')
+        if not USE_POSTGRES:
+            conn.execute('PRAGMA foreign_keys = ON')
         conn.commit()
-        return jsonify({'status': 'synced', 'state': serialize_state(conn)})
+        return jsonify({'status': 'synced', 'database': 'postgresql' if USE_POSTGRES else 'sqlite', 'state': serialize_state(conn)})
     except Exception as exc:
         conn.rollback()
         return jsonify({'error': str(exc)}), 400

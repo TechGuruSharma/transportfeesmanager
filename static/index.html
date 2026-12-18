@@ -216,7 +216,7 @@
 
         <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <select id="headerSessionSelect" title="शैक्षणिक सत्र चुनें" class="px-2 py-1.5 rounded-lg bg-bus-50 border border-bus-200 text-bus-800 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-bus-500 max-w-[92px] sm:max-w-none"></select>
-          <button id="dbStatusBadge" type="button" data-goto="settings" class="hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-medium transition" title="डेटाबेस सिंक सेटिंग्स">
+          <button id="dbStatusBadge" type="button" data-goto="settings" class="perm-dev hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-medium transition" title="डेटाबेस सिंक सेटिंग्स (Super Admin)">
             <span id="dbStatusDot" class="w-2 h-2 rounded-full bg-amber-500"></span>
             <span id="dbStatusText">लोकल मोड</span>
           </button>
@@ -781,8 +781,8 @@
             </form>
           </div>
 
-          <!-- Multi-Device Database Sync -->
-          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <!-- Multi-Device Database Sync (Super Admin / Developer Only) -->
+          <div id="sqliteSyncCard" class="perm-dev hidden bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 class="font-bold text-slate-900 text-base flex items-center gap-2">
@@ -802,6 +802,27 @@
             <p class="text-[11px] text-slate-500 leading-relaxed">
               नोट: साथ में दिए गए <code>school_bus_fee_fullstack.zip</code> को अपने कंप्यूटर (<code>python app.py</code>) या क्लाउड पर चलाने पर यह ऐप स्वतः ही SQLite डेटाबेस से जुड़ जाता है और सभी डिवाइस पर लाइव डेटा सिंक करता है।
             </p>
+          </div>
+
+          <!-- Firebase Firestore Real-Time Cloud Sync (Super Admin / Developer Only) -->
+          <div id="firebaseSyncCard" class="perm-dev hidden bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="font-bold text-slate-900 text-base flex items-center gap-2">
+                  <i data-lucide="flame" class="w-5 h-5 text-orange-500"></i>
+                  <span>Firebase Firestore Cloud Sync (Real-Time Multi-Device)</span>
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">Optional zero-server permanent cloud database. Paste your Firebase Web Config JSON to sync live across all devices.</p>
+              </div>
+              <span id="fbStatusBadge" class="text-xs font-semibold px-3 py-1 rounded-full bg-slate-100 text-slate-600 border border-slate-200">Not Connected</span>
+            </div>
+            <textarea id="firebaseConfigInput" rows="3" placeholder='{"apiKey":"...","authDomain":"...","projectId":"..."}' class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-orange-400"></textarea>
+            <div class="flex flex-wrap gap-2">
+              <button id="fbConnectBtn" type="button" class="px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs sm:text-sm font-semibold transition">Save &amp; Connect Firebase</button>
+              <button id="fbPushBtn" type="button" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold transition">Push to Firestore</button>
+              <button id="fbPullBtn" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold transition">Pull from Firestore</button>
+              <button id="fbClearBtn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold transition">Disconnect</button>
+            </div>
           </div>
 
           <!-- User Management -->
@@ -1622,6 +1643,8 @@
         } else if (currentUser.role === 'operator') {
           banner.classList.remove('hidden');
           bannerText.textContent = 'आप "ऑपरेटर" भूमिका में लॉग इन हैं। आप डेटा जोड़ व शुल्क जमा कर सकते हैं। रिकॉर्ड डिलीट व यूजर सेटिंग्स केवल एडमिन के लिए हैं।';
+        } else if (currentUser.role === 'admin') {
+          banner.classList.add('hidden');
         } else {
           banner.classList.add('hidden');
         }
@@ -3669,7 +3692,8 @@
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">भूमिका (Role)</label>
                 <select id="uRole" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
-                  <option value="admin" ${isEdit && user.role === 'admin' ? 'selected' : ''}>एडमिन (सभी अधिकार)</option>
+                  ${isDeveloper() ? `<option value="developer" ${isEdit && user.role === 'developer' ? 'selected' : ''}>सुपर एडमिन (Developer - Full + Branding/DB)</option>` : ''}
+                  <option value="admin" ${isEdit && user.role === 'admin' ? 'selected' : ''}>एडमिन (स्कूल प्रबंधन)</option>
                   <option value="operator" ${!isEdit || user.role === 'operator' ? 'selected' : ''}>ऑपरेटर (डेटा व शुल्क संग्रह)</option>
                   <option value="viewer" ${isEdit && user.role === 'viewer' ? 'selected' : ''}>इंचार्ज (केवल देखें / रिपोर्ट)</option>
                 </select>
@@ -3809,7 +3833,7 @@
         const text = document.getElementById('dbStatusText');
         const cardBadge = document.getElementById('syncCardBadge');
         if (connected) {
-          badge.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-medium transition';
+          badge.className = `perm-dev ${isDeveloper() ? 'hidden xl:flex' : 'hidden'} items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-medium transition`;
           dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
           text.textContent = label || 'डेटाबेस सिंक';
           if (cardBadge) {
@@ -3817,7 +3841,7 @@
             cardBadge.textContent = label || 'सर्वर कनेक्टेड';
           }
         } else {
-          badge.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-medium transition';
+          badge.className = `perm-dev ${isDeveloper() ? 'hidden xl:flex' : 'hidden'} items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-medium transition`;
           dot.className = 'w-2 h-2 rounded-full bg-amber-500';
           text.textContent = label || 'लोकल मोड';
           if (cardBadge) {
@@ -3912,6 +3936,7 @@
       if (urlInput) urlInput.value = serverApiBase;
 
       document.getElementById('saveServerUrlBtn').addEventListener('click', async () => {
+        if (!isDeveloper()) { showToast('Only Developer Super Admin can change server settings', 'warning'); return; }
         const val = document.getElementById('serverUrlInput').value.trim();
         if (!val) {
           serverApiBase = '';
@@ -3928,11 +3953,147 @@
         try { localStorage.setItem(API_URL_KEY, serverApiBase); } catch (e) {}
         await pullFromDatabase(false);
       });
-      document.getElementById('pullFromServerBtn').addEventListener('click', () => pullFromDatabase(false));
-      document.getElementById('pushToServerBtn').addEventListener('click', () => pushToDatabase(false));
+      document.getElementById('pullFromServerBtn').addEventListener('click', () => { if (!isDeveloper()) { showToast('Only Developer Super Admin can access database settings', 'warning'); return; } pullFromDatabase(false); });
+      document.getElementById('pushToServerBtn').addEventListener('click', () => { if (!isDeveloper()) { showToast('Only Developer Super Admin can access database settings', 'warning'); return; } pushToDatabase(false); });
 
       if (window.__USE_BACKEND__) {
         pullFromDatabase(true);
+      }
+
+      // ================= FIREBASE FIRESTORE CLOUD SYNC =================
+      const FB_CFG_KEY = 'school_bus_firebase_cfg_v1';
+      let fbDb = null;
+      let fbUnsub = null;
+      let fbConfigStr = '';
+      try { fbConfigStr = localStorage.getItem(FB_CFG_KEY) || ''; } catch (e) {}
+      const fbInput = document.getElementById('firebaseConfigInput');
+      if (fbInput) fbInput.value = fbConfigStr;
+
+      function setFbBadge(connected, label) {
+        const b = document.getElementById('fbStatusBadge');
+        if (!b) return;
+        b.className = connected
+          ? 'text-xs font-semibold px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200'
+          : 'text-xs font-semibold px-3 py-1 rounded-full bg-slate-100 text-slate-600 border border-slate-200';
+        b.textContent = label;
+      }
+
+      function loadScriptOnce(src) {
+        return new Promise((resolve, reject) => {
+          if (document.querySelector(`script[src="${src}"]`)) return resolve();
+          const el = document.createElement('script');
+          el.src = src;
+          el.onload = resolve;
+          el.onerror = reject;
+          document.head.appendChild(el);
+        });
+      }
+
+      async function initFirebaseFromConfig(rawJson, silent = false) {
+        let cfg = null;
+        try {
+          cfg = JSON.parse(rawJson);
+          if (!cfg || !cfg.projectId || !cfg.apiKey) throw new Error('Missing projectId/apiKey');
+        } catch (err) {
+          if (!silent) showToast('Invalid Firebase Config JSON', 'error');
+          setFbBadge(false, 'Invalid Config');
+          return false;
+        }
+        try {
+          await loadScriptOnce('https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js');
+          await loadScriptOnce('https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js');
+          if (!window.firebase.apps.length) {
+            window.firebase.initializeApp(cfg);
+          }
+          fbDb = window.firebase.firestore();
+          setFbBadge(true, 'Firestore Connected');
+          if (fbUnsub) fbUnsub();
+          fbUnsub = fbDb.collection('school_transport').doc('main_state').onSnapshot((doc) => {
+            if (!doc.exists) return;
+            const remote = doc.data();
+            if (remote && Array.isArray(remote.vehicles) && Array.isArray(remote.students)) {
+              state = remote;
+              try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+              applyUserUI();
+              applyLanguageUI();
+              renderAll();
+              updateSyncBadge(true, 'Firestore Live');
+            }
+          });
+          if (!silent) showToast('Firebase Firestore connected (live sync active)!');
+          return true;
+        } catch (err) {
+          console.error('Firebase init error:', err);
+          setFbBadge(false, 'Connection Failed');
+          if (!silent) showToast('Firebase connection failed. Check config & rules.', 'error');
+          return false;
+        }
+      }
+
+      async function pushToFirestore(silent = false) {
+        if (!fbDb) { if (!silent) showToast('Connect Firebase first', 'warning'); return; }
+        try {
+          await fbDb.collection('school_transport').doc('main_state').set(JSON.parse(JSON.stringify(state)));
+          setFbBadge(true, 'Firestore Synced');
+          if (!silent) showToast('All data saved to Firebase Firestore!');
+        } catch (err) {
+          if (!silent) showToast('Firestore push failed (check rules)', 'error');
+        }
+      }
+
+      async function pullFromFirestore() {
+        if (!fbDb) { showToast('Connect Firebase first', 'warning'); return; }
+        try {
+          const doc = await fbDb.collection('school_transport').doc('main_state').get();
+          if (doc.exists) {
+            const remote = doc.data();
+            if (remote && Array.isArray(remote.vehicles)) {
+              state = remote;
+              try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+              applyUserUI();
+              applyLanguageUI();
+              renderAll();
+              showToast('Latest data pulled from Firestore!');
+            }
+          } else {
+            showToast('Firestore document empty — click Push first', 'warning');
+          }
+        } catch (err) {
+          showToast('Firestore pull failed', 'error');
+        }
+      }
+
+      const _origSaveBeforeFb = saveState;
+      saveState = function () {
+        _origSaveBeforeFb();
+        if (fbDb) pushToFirestore(true);
+      };
+
+      document.getElementById('fbConnectBtn').addEventListener('click', async () => {
+        if (!isDeveloper()) { showToast('Only Developer Super Admin can change database settings', 'warning'); return; }
+        const raw = document.getElementById('firebaseConfigInput').value.trim();
+        if (!raw) { showToast('Paste Firebase Config JSON first', 'warning'); return; }
+        const ok = await initFirebaseFromConfig(raw, false);
+        if (ok) {
+          fbConfigStr = raw;
+          try { localStorage.setItem(FB_CFG_KEY, raw); } catch (e) {}
+        }
+      });
+      document.getElementById('fbPushBtn').addEventListener('click', () => { if (!isDeveloper()) { showToast('Only Developer Super Admin can access database settings', 'warning'); return; } pushToFirestore(false); });
+      document.getElementById('fbPullBtn').addEventListener('click', () => { if (!isDeveloper()) { showToast('Only Developer Super Admin can access database settings', 'warning'); return; } pullFromFirestore(); });
+      document.getElementById('fbClearBtn').addEventListener('click', () => {
+        if (!isDeveloper()) { showToast('Only Developer Super Admin can access database settings', 'warning'); return; }
+        if (fbUnsub) { fbUnsub(); fbUnsub = null; }
+        fbDb = null;
+        fbConfigStr = '';
+        try { localStorage.removeItem(FB_CFG_KEY); } catch (e) {}
+        document.getElementById('firebaseConfigInput').value = '';
+        setFbBadge(false, 'Disconnected');
+        showToast('Firebase disconnected');
+      });
+
+      if (fbConfigStr) {
+        initFirebaseFromConfig(fbConfigStr, true);
       }
 
       // ================= INIT =================
